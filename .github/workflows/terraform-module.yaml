@@ -1,0 +1,52 @@
+name: Manage Terraform Modules
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+jobs:
+  terraform-validate:
+    uses: igmfinancial/ceng-tf-governance/.github/workflows/tf-validate.yaml@main
+
+  static-analysis:
+    name: Static Analysis
+    needs: terraform-validate
+    uses: igmfinancial/ceng-tf-governance/.github/workflows/static-analysis.yaml@main
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+
+  azure-test:
+    name: Terratest Azure
+    needs: static-analysis
+    uses: igmfinancial/ceng-tf-governance/.github/workflows/tf-azure-test.yaml@main
+    secrets:
+      AZURE_FEDERATED_TOKEN: ${{ secrets.AZURE_FEDERATED_TOKEN }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  semantic-release:
+    if: github.ref == 'refs/heads/main'
+    name: Release
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    needs: static-analysis
+    uses: igmfinancial/ceng-tf-governance/.github/workflows/semantic-release.yaml@main
+
+  publish-module:
+    name: Ensure VCS Module Exists
+    needs: semantic-release
+    if: needs.semantic-release.outputs.released == 'true'
+    uses: igmfinancial/ceng-tf-governance/.github/workflows/publish-tf-module.yaml@main
+    with:
+      organization: igm
+    secrets:
+      TFC_TOKEN: ${{ secrets.TF_REGISTRY_TOKEN }}
+      TFC_OAUTH_TOKEN_ID: ${{ secrets.TFC_OAUTH_TOKEN_ID }}
